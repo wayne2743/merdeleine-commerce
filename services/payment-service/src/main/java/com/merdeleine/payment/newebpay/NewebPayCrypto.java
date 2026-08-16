@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
@@ -41,17 +42,37 @@ public final class NewebPayCrypto {
 
     public static String decrypt(String encryptedHex, String key, String iv) {
         try {
-            Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+            Cipher cipher = Cipher.getInstance("AES/CBC/NoPadding");
             cipher.init(
                     Cipher.DECRYPT_MODE,
                     new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "AES"),
                     new IvParameterSpec(iv.getBytes(StandardCharsets.UTF_8))
             );
             byte[] encrypted = HexFormat.of().parseHex(encryptedHex);
-            return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
+            byte[] decrypted = cipher.doFinal(encrypted);
+            return new String(removeNewebPayPadding(decrypted), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException ex) {
             throw new IllegalArgumentException("Invalid NewebPay encrypted payload", ex);
         }
+    }
+
+    private static byte[] removeNewebPayPadding(byte[] data) {
+        if (data.length == 0) {
+            throw new IllegalArgumentException("Invalid NewebPay padding");
+        }
+
+        int paddingLength = data[data.length - 1] & 0xFF;
+        if (paddingLength <= 0 || paddingLength > 32 || paddingLength > data.length) {
+            throw new IllegalArgumentException("Invalid NewebPay padding");
+        }
+
+        for (int i = data.length - paddingLength; i < data.length; i++) {
+            if ((data[i] & 0xFF) != paddingLength) {
+                throw new IllegalArgumentException("Invalid NewebPay padding");
+            }
+        }
+
+        return Arrays.copyOf(data, data.length - paddingLength);
     }
 
     public static String tradeSha(String tradeInfo, String key, String iv) {
