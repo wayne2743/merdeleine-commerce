@@ -3,6 +3,7 @@ package com.merdeleine.production.mapper;
 import com.merdeleine.messaging.OrderCancelledEvent;
 import com.merdeleine.messaging.OrderReservedEvent;
 import com.merdeleine.messaging.PaymentPaidEvent;
+import com.merdeleine.messaging.OrderRefundedEvent;
 import com.merdeleine.production.entity.BatchCounter;
 import com.merdeleine.production.entity.CounterEventLog;
 
@@ -37,6 +38,16 @@ public class CounterEventLogMapper {
                 paymentPaidEvent.eventType(),
                 paymentPaidEvent.eventId(),
                 paymentPaidEvent.quantity()
+        );
+    }
+
+    public CounterEventLog toRefundEventLog(OrderRefundedEvent event, BatchCounter batchCounter) {
+        return new CounterEventLog(
+                UUID.randomUUID(),
+                batchCounter,
+                event.eventType(),
+                event.eventId(),
+                -event.quantity()
         );
     }
 

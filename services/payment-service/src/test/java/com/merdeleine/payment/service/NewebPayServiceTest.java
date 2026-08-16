@@ -108,6 +108,36 @@ class NewebPayServiceTest {
         verify(outboxEventRepository, never()).save(any());
     }
 
+    @Test
+    void failedCallbackWithoutAmountOrTradeNumberShouldMarkPaymentFailed() throws Exception {
+        Payment payment = payment(PaymentStatus.PENDING);
+        when(paymentRepository.findByProviderPaymentId("M123456789")).thenReturn(Optional.of(payment));
+        when(paymentRepository.save(payment)).thenReturn(payment);
+
+        String json = new ObjectMapper().writeValueAsString(Map.of(
+                "Status", "MPG03008",
+                "Message", "已存在相同的商店訂單編號",
+                "Result", Map.of(
+                        "MerchantID", "MS123456",
+                        "MerchantOrderNo", "M123456789"
+                )
+        ));
+        String tradeInfo = NewebPayCrypto.encrypt(json, KEY, IV);
+
+        NewebPayService.CallbackResult result = service.handleCallback(Map.of(
+                "MerchantID", "MS123456",
+                "TradeInfo", tradeInfo,
+                "TradeSha", NewebPayCrypto.tradeSha(tradeInfo, KEY, IV)
+        ));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.status()).isEqualTo("MPG03008");
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
+        verify(paymentRepository).save(payment);
+        verify(paymentTxnRepository).save(any());
+        verify(outboxEventRepository).save(any());
+    }
+
     private Map<String, String> callbackForm(String status, String tradeNo, int amountTwd) throws Exception {
         String json = new ObjectMapper().writeValueAsString(Map.of(
                 "Status", status,

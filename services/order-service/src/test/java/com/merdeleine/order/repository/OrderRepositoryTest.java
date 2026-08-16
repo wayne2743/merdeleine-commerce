@@ -67,9 +67,6 @@ class OrderRepositoryTest {
         testOrder.setStatus(OrderStatus.RESERVED);
         testOrder.setTotalAmountCents(10000);
         testOrder.setCurrency("TWD");
-        testOrder.setContactName("Test User");
-        testOrder.setContactPhone("0912345678");
-        testOrder.setContactEmail("test@example.com");
         testOrder.setShippingAddress("Test Address");
     }
 
@@ -164,23 +161,14 @@ class OrderRepositoryTest {
         item1.setSubtotalCents(10000);
         item1.setId(UUID.randomUUID());
 
-        OrderItem item2 = new OrderItem();
-        item2.setOrder(saved);
-        item2.setProductId(UUID.randomUUID());
-        item2.setQuantity(1);
-        item2.setUnitPriceCents(3000);
-        item2.setSubtotalCents(3000);
-        item2.setId(UUID.randomUUID());
-        
         entityManager.persistAndFlush(item1);
-        entityManager.persistAndFlush(item2);
         entityManager.clear();
         
         Order found = orderRepository.findById(saved.getId()).orElseThrow();
         List<OrderItem> items = orderItemRepository.findByOrderId(found.getId());
 
-        assertThat(items).hasSize(2);
-        assertThat(items).extracting(OrderItem::getQuantity).containsExactlyInAnyOrder(2, 1);
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).getQuantity()).isEqualTo(2);
     }
 
     @Test

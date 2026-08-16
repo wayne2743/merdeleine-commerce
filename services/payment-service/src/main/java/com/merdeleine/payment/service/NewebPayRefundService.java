@@ -1,19 +1,25 @@
 package com.merdeleine.payment.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.merdeleine.enums.PaymentProvider;
 import com.merdeleine.enums.PaymentStatus;
+import com.merdeleine.messaging.PaymentRefundedEvent;
 import com.merdeleine.payment.client.NewebPayClient;
 import com.merdeleine.payment.dto.NewebPayRefundResponse;
+import com.merdeleine.payment.entity.OutboxEvent;
 import com.merdeleine.payment.entity.Payment;
 import com.merdeleine.payment.entity.PaymentRefund;
 import com.merdeleine.payment.entity.PaymentTxn;
 import com.merdeleine.payment.enums.PaymentRefundStatus;
+import com.merdeleine.payment.enums.OutboxEventStatus;
 import com.merdeleine.payment.enums.PaymentTxnAction;
 import com.merdeleine.payment.enums.PaymentTxnResult;
 import com.merdeleine.payment.repository.PaymentRefundRepository;
+import com.merdeleine.payment.repository.OutboxEventRepository;
 import com.merdeleine.payment.repository.PaymentRepository;
 import com.merdeleine.payment.repository.PaymentTxnRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -27,15 +33,24 @@ public class NewebPayRefundService {
     private final PaymentRefundRepository refundRepository;
     private final PaymentTxnRepository transactionRepository;
     private final NewebPayClient newebPayClient;
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
+    private final String paymentRefundedTopic;
 
     public NewebPayRefundService(PaymentRepository paymentRepository,
                                  PaymentRefundRepository refundRepository,
                                  PaymentTxnRepository transactionRepository,
-                                 NewebPayClient newebPayClient) {
+                                 NewebPayClient newebPayClient,
+                                 OutboxEventRepository outboxEventRepository,
+                                 ObjectMapper objectMapper,
+                                 @Value("${app.kafka.topic.payment-refunded-events}") String paymentRefundedTopic) {
         this.paymentRepository = paymentRepository;
         this.refundRepository = refundRepository;
         this.transactionRepository = transactionRepository;
         this.newebPayClient = newebPayClient;
+        this.outboxEventRepository = outboxEventRepository;
+        this.objectMapper = objectMapper;
+        this.paymentRefundedTopic = paymentRefundedTopic;
     }
 
     @Transactional
@@ -98,6 +113,7 @@ public class NewebPayRefundService {
                         : PaymentStatus.PARTIALLY_REFUNDED);
                 paymentRepository.save(payment);
                 saveTransaction(payment, PaymentTxnResult.OK, closeResult.rawResponse());
+                writeRefundedOutbox(payment, amountCents, totalRefunded == payment.getAmountCents());
             } else {
                 refund.setStatus(PaymentRefundStatus.FAILED);
                 saveTransaction(payment, PaymentTxnResult.NG, closeResult.rawResponse());
@@ -110,6 +126,30 @@ public class NewebPayRefundService {
         }
 
         return toResponse(refundRepository.save(refund));
+    }
+
+    @Transactional
+    public void refundRemainingByOrderId(UUID orderId, String idempotencyKey) {
+        Payment payment = paymentRepository.findTopByOrderIdOrderByCreatedAtDesc(orderId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Payment not found for orderId: " + orderId));
+
+        if (payment.getStatus() == PaymentStatus.REFUNDED) return;
+        if (payment.getStatus() != PaymentStatus.SUCCEEDED
+                && payment.getStatus() != PaymentStatus.PARTIALLY_REFUNDED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Payment cannot be automatically refunded in status " + payment.getStatus()
+            );
+        }
+
+        long refunded = refundRepository.sumSucceededAmountCents(payment.getId());
+        long remaining = (long) payment.getAmountCents() - refunded;
+        if (remaining <= 0) return;
+        if (remaining > Integer.MAX_VALUE) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Refund amount is too large");
+        }
+        refund(payment.getId(), (int) remaining, idempotencyKey);
     }
 
     private void validatePayment(Payment payment, int amountCents) {
@@ -138,6 +178,24 @@ public class NewebPayRefundService {
         transaction.setResult(result);
         transaction.setRawResponse(rawResponse);
         transactionRepository.save(transaction);
+    }
+
+    private void writeRefundedOutbox(Payment payment, int amount, boolean fullyRefunded) {
+        OutboxEvent outbox = new OutboxEvent();
+        outbox.setId(UUID.randomUUID());
+        outbox.setAggregateType("PAYMENT");
+        outbox.setAggregateId(payment.getId());
+        outbox.setEventType(paymentRefundedTopic);
+        outbox.setPayload(objectMapper.valueToTree(new PaymentRefundedEvent(
+                UUID.randomUUID(),
+                paymentRefundedTopic,
+                payment.getId(),
+                payment.getOrderId(),
+                amount,
+                fullyRefunded
+        )));
+        outbox.setStatus(OutboxEventStatus.NEW);
+        outboxEventRepository.save(outbox);
     }
 
     private static String validateIdempotencyKey(String idempotencyKey) {

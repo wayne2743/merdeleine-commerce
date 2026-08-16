@@ -46,13 +46,6 @@ app:
       batch-confirm-events: batch.confirmed.v1
     consumer:
       group-id: production-planning-service-group
-  clients:
-    catalog:
-      base-url: http://localhost:8081
-      connect-timeout: 2s
-      read-timeout: 3s
-
-
 services:
   order-service:
     base-url: http://localhost:8083   # local 可換成 http://localhost:8083

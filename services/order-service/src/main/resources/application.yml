@@ -50,11 +50,15 @@ app:
       order-reserved-events: order.reserved.v1
       order-cancelled-events: order.cancelled.v1
       sell-window-quota-configured: sell-window.quota.configured.v1
-      batch-confirm-events: batch.confirmed.v1
       payment-requested-events: payment.requested.v1
       payment-completed-events: payment.completed.v1
+      payment-failed-events: payment.failed.v1
+      payment-refunded-events: payment.refunded.v1
       payment-expired-events: payment.expired.v1
       payment-paid-events: payment.paid.v1
+      order-refunded-events: order.refunded.v1
+      campaign-failed-events: campaign.failed.v1
+      payment-refund-requested-events: payment.refund.requested.v1
       order-auto-cancelled-notification-events: order.auto-cancelled.notification.v1
   outbox:
     publish-interval-ms: 5000

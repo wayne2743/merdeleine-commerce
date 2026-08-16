@@ -84,6 +84,16 @@ public class PaymentPaidEventConsumer {
         int newPaidQty = batchCounter.getPaidQty() + event.quantity();
         batchCounter.setPaidQty(newPaidQty);
 
+        // 先記錄付款成功通知事件；它與 threshold 事件仍是不同 topic，不作跨 topic 投遞順序假設。
+        writeOutbox("BatchCounter", batchCounter.getId(), paymentPaidNotificationTopic,
+                new PaymentPaidNotificationEvent(
+                        UUID.randomUUID(),
+                        paymentPaidNotificationTopic,
+                        event.orderId(),
+                        event.customerId(),
+                        OffsetDateTime.now()
+                ));
+
         // 首次到量：發 ThresholdReachedEvent 給 production-planning
         if (newPaidQty >= batchCounter.getThresholdQty() && batchCounter.getReachedAt() == null) {
             batchCounter.setReachedAt(OffsetDateTime.now());
@@ -98,16 +108,6 @@ public class PaymentPaidEventConsumer {
                     batchCounter.getSellWindowId(), batchCounter.getProductId(),
                     newPaidQty, batchCounter.getThresholdQty());
         }
-
-        // 每筆付款成功都通知 notification-service（銀行轉帳入帳確認信）
-        writeOutbox("BatchCounter", batchCounter.getId(), paymentPaidNotificationTopic,
-                new PaymentPaidNotificationEvent(
-                        UUID.randomUUID(),
-                        paymentPaidNotificationTopic,
-                        event.orderId(),
-                        event.customerId(),
-                        OffsetDateTime.now()
-                ));
 
         batchCounterRepository.save(batchCounter);
 

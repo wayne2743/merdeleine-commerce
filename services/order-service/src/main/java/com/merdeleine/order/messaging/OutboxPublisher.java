@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.merdeleine.messaging.OrderAutoCancelledNotificationEvent;
 import com.merdeleine.messaging.OrderCancelledEvent;
 import com.merdeleine.messaging.OrderReservedEvent;
+import com.merdeleine.messaging.OrderRefundedEvent;
 import com.merdeleine.messaging.PaymentPaidEvent;
 import com.merdeleine.messaging.PaymentRequestedEvent;
+import com.merdeleine.messaging.PaymentRefundRequestedEvent;
 import com.merdeleine.order.entity.OutboxEvent;
 import com.merdeleine.order.enums.OutboxEventStatus;
 import com.merdeleine.order.repository.OutboxEventRepository;
@@ -53,6 +55,10 @@ public class OutboxPublisher {
                             event = objectMapper.treeToValue(e.getPayload(), PaymentPaidEvent.class);
                     case "order.auto-cancelled.notification.v1" ->
                             event = objectMapper.treeToValue(e.getPayload(), OrderAutoCancelledNotificationEvent.class);
+                    case "order.refunded.v1" ->
+                            event = objectMapper.treeToValue(e.getPayload(), OrderRefundedEvent.class);
+                    case "payment.refund.requested.v1" ->
+                            event = objectMapper.treeToValue(e.getPayload(), PaymentRefundRequestedEvent.class);
                     default ->
                             throw new IllegalStateException("Unknown eventType: " + e.getEventType());
                 }

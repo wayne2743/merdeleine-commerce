@@ -1,6 +1,7 @@
 package com.merdeleine.production.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.merdeleine.messaging.CampaignFailedEvent;
 import com.merdeleine.messaging.PaymentPaidNotificationEvent;
 import com.merdeleine.messaging.ThresholdReachedEvent;
 import com.merdeleine.production.entity.OutboxEvent;
@@ -49,6 +50,8 @@ public class ThresholdPublisher {
                             event = objectMapper.treeToValue(e.getPayload(), ThresholdReachedEvent.class);
                     case "payment.paid.notification.v1" ->
                             event = objectMapper.treeToValue(e.getPayload(), PaymentPaidNotificationEvent.class);
+                    case "campaign.failed.v1" ->
+                            event = objectMapper.treeToValue(e.getPayload(), CampaignFailedEvent.class);
                     default ->
                             throw new IllegalStateException("Unknown eventType: " + e.getEventType());
                 }

@@ -63,13 +63,20 @@ public class PaymentCompletedConsumer {
         Order order = orderRepository.findById(event.orderId()).orElseThrow(
                 () -> new RuntimeException("Order not found for orderId: " + event.orderId())
         );
-        switch (event.paymentStatus()) {
-            case SUCCEEDED -> order.setStatus(OrderStatus.PAID);
-            case FAILED -> order.setStatus(OrderStatus.PAYMENT_REQUESTED);
-            default -> {
-                log.warn("[PaymentCompleted] unknown paymentStatus={}, orderId={}", event.paymentStatus(), event.orderId());
-            }
+        if (event.paymentStatus() != com.merdeleine.enums.PaymentStatus.SUCCEEDED) {
+            log.warn("[PaymentCompleted] ignoring non-success status={}, orderId={}",
+                    event.paymentStatus(), event.orderId());
+            acknowledgeAfterCommit(ack);
+            return;
         }
+        if (order.getStatus() == OrderStatus.PAID) {
+            log.info("[PaymentCompleted] order already paid, orderId={}", order.getId());
+            acknowledgeAfterCommit(ack);
+            return;
+        }
+
+        order.setStatus(OrderStatus.PAID);
+        order.setLastPaymentError(null);
         writeOutbox(
                 "Order",
                 order.getId(),
@@ -88,17 +95,7 @@ public class PaymentCompletedConsumer {
         );
 
         // ✅ 重點：等交易「真的 commit」成功後才 ack
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    ack.acknowledge();
-                }
-            });
-        } else {
-            // 理論上在 @Transactional 內會 active；保底用
-            ack.acknowledge();
-        }
+        acknowledgeAfterCommit(ack);
 
     }
 
@@ -115,6 +112,19 @@ public class PaymentCompletedConsumer {
         } catch (Exception e) {
             // 讓 transaction rollback，確保「業務寫入 + outbox」同生共死
             throw new RuntimeException("Failed to write outbox event", e);
+        }
+    }
+
+    private static void acknowledgeAfterCommit(Acknowledgment ack) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    ack.acknowledge();
+                }
+            });
+        } else {
+            ack.acknowledge();
         }
     }
 }

@@ -127,6 +127,12 @@ public class NewebPayService {
 
         JsonNode payload = decryptPayload(tradeInfo);
         JsonNode result = normalizeResult(payload.path("Result"));
+        String status = payload.path("Status").asText();
+        if (status.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing NewebPay callback status");
+        }
+        boolean success = "SUCCESS".equals(status);
+
         String merchantOrderNo = result.path("MerchantOrderNo").asText();
         if (merchantOrderNo.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing MerchantOrderNo in NewebPay callback");
@@ -143,13 +149,15 @@ public class NewebPayService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "NewebPay callback MerchantID mismatch");
         }
 
-        int callbackAmountTwd = result.path("Amt").asInt(-1);
-        if (callbackAmountTwd != toTwdAmount(payment.getAmountCents(), payment.getCurrency())) {
+        JsonNode callbackAmount = result.path("Amt");
+        boolean amountPresent = !callbackAmount.isMissingNode()
+                && !callbackAmount.isNull()
+                && !callbackAmount.asText().isBlank();
+        int expectedAmountTwd = toTwdAmount(payment.getAmountCents(), payment.getCurrency());
+        if ((success || amountPresent) && callbackAmount.asInt(-1) != expectedAmountTwd) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "NewebPay callback amount mismatch");
         }
 
-        String status = payload.path("Status").asText();
-        boolean success = "SUCCESS".equals(status);
         String tradeNo = result.path("TradeNo").asText();
 
         if (success && isSuccessfulOrRefunded(payment.getStatus())) {

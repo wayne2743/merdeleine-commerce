@@ -258,6 +258,14 @@ public class OrderService {
             // Release quota
             if (item != null && order.getSellWindowId() != null) {
                 quotaService.release(order.getSellWindowId(), item.getProductId(), item.getQuantity());
+
+                // 同步回沖 threshold-service 的 reservedQty，避免關窗後統計仍保留未付款訂單。
+                writeOutbox(
+                        "Order",
+                        order.getId(),
+                        orderCancelledTopic,
+                        new OrderEventMapper().toOrderCancelledEvent(order, orderCancelledTopic)
+                );
             }
 
             // Write outbox event for notification

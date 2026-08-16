@@ -49,6 +49,9 @@ app:
       payment-paid-events: payment.paid.v1
       threshold-reached-events: threshold.reached.v1
       payment-paid-notification-events: payment.paid.notification.v1
+      order-refunded-events: order.refunded.v1
+      sell-window-closed-events: sell-window.closed.v1
+      campaign-failed-events: campaign.failed.v1
 
 
 logging:

@@ -5,6 +5,7 @@ import com.merdeleine.messaging.PaymentCreatedEvent;
 import com.merdeleine.messaging.PaymentCompletedEvent;
 import com.merdeleine.messaging.PaymentExpiredEvent;
 import com.merdeleine.messaging.PaymentFailedEvent;
+import com.merdeleine.messaging.PaymentRefundedEvent;
 import com.merdeleine.payment.entity.OutboxEvent;
 import com.merdeleine.payment.enums.OutboxEventStatus;
 import com.merdeleine.payment.repository.OutboxEventRepository;
@@ -49,6 +50,8 @@ public class OutboxPublisher {
                             event = objectMapper.treeToValue(e.getPayload(), PaymentCompletedEvent.class);
                     case "payment.failed.v1" ->
                             event = objectMapper.treeToValue(e.getPayload(), PaymentFailedEvent.class);
+                    case "payment.refunded.v1" ->
+                            event = objectMapper.treeToValue(e.getPayload(), PaymentRefundedEvent.class);
                     case "payment.expired.v1" ->
                             event = objectMapper.treeToValue(e.getPayload(), PaymentExpiredEvent.class);
                     default ->

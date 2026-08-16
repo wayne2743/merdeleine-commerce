@@ -17,6 +17,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.UUID;
 
@@ -54,10 +56,16 @@ public class PaymentRequestedConsumer {
         log.info("[PaymentRequested] eventId={}, orderId={}",
                 event.eventId(), event.orderId());
 
-        // 1) idempotent：同一個 orderId 若已建立 payment，就直接跳過
-        if (paymentRepository.existsByOrderId(event.orderId())) {
-            log.info("[PaymentRequested] orderId={} payment already exists, skip", event.orderId());
-            ack.acknowledge();
+        // 1) idempotent：重送事件不可重複建立付款；FAILED/EXPIRED/CANCELLED 則允許建立新嘗試。
+        Payment latest = paymentRepository.findTopByOrderIdOrderByCreatedAtDesc(event.orderId())
+                .orElse(null);
+        if (latest != null
+                && latest.getStatus() != PaymentStatus.FAILED
+                && latest.getStatus() != PaymentStatus.EXPIRED
+                && latest.getStatus() != PaymentStatus.CANCELLED) {
+            log.info("[PaymentRequested] active payment already exists, orderId={}, paymentId={}, status={}",
+                    event.orderId(), latest.getId(), latest.getStatus());
+            acknowledgeAfterCommit(ack);
             return;
         }
 
@@ -96,7 +104,7 @@ public class PaymentRequestedConsumer {
         log.info("[PaymentRequested] created paymentId={} for orderId={}",
                 payment.getId(), payment.getOrderId());
 
-        ack.acknowledge();
+        acknowledgeAfterCommit(ack);
     }
 
 
@@ -113,6 +121,19 @@ public class PaymentRequestedConsumer {
         } catch (Exception e) {
             // 讓 transaction rollback，確保「業務寫入 + outbox」同生共死
             throw new RuntimeException("Failed to write outbox event", e);
+        }
+    }
+
+    private static void acknowledgeAfterCommit(Acknowledgment ack) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    ack.acknowledge();
+                }
+            });
+        } else {
+            ack.acknowledge();
         }
     }
 }

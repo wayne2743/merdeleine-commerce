@@ -50,6 +50,8 @@ app:
       payment-created-events: payment.created.v1
       payment-completed-events: payment.completed.v1
       payment-failed-events: payment.failed.v1
+      payment-refunded-events: payment.refunded.v1
+      payment-refund-requested-events: payment.refund.requested.v1
   outbox:
     publish-interval-ms: 5000
   internal:

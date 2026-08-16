@@ -1,5 +1,6 @@
 package com.merdeleine.payment.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.merdeleine.enums.PaymentProvider;
 import com.merdeleine.enums.PaymentStatus;
 import com.merdeleine.payment.client.NewebPayClient;
@@ -8,6 +9,7 @@ import com.merdeleine.payment.entity.Payment;
 import com.merdeleine.payment.entity.PaymentRefund;
 import com.merdeleine.payment.enums.PaymentRefundStatus;
 import com.merdeleine.payment.repository.PaymentRefundRepository;
+import com.merdeleine.payment.repository.OutboxEventRepository;
 import com.merdeleine.payment.repository.PaymentRepository;
 import com.merdeleine.payment.repository.PaymentTxnRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,13 +33,15 @@ class NewebPayRefundServiceTest {
     @Mock private PaymentRefundRepository refundRepository;
     @Mock private PaymentTxnRepository transactionRepository;
     @Mock private NewebPayClient client;
+    @Mock private OutboxEventRepository outboxEventRepository;
 
     private NewebPayRefundService service;
 
     @BeforeEach
     void setUp() {
         service = new NewebPayRefundService(
-                paymentRepository, refundRepository, transactionRepository, client
+                paymentRepository, refundRepository, transactionRepository, client,
+                outboxEventRepository, new ObjectMapper(), "payment.refunded.v1"
         );
     }
 
@@ -61,6 +65,7 @@ class NewebPayRefundServiceTest {
         assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
         verify(paymentRepository).save(payment);
         verify(transactionRepository).save(any());
+        verify(outboxEventRepository).save(any());
     }
 
     @Test

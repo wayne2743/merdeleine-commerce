@@ -38,8 +38,8 @@ spring:
   mail:
     host: smtp.gmail.com
     port: 587
-    username: wayne2347@gmail.com
-    password: vqczcrjfiwlylqfu
+    username: ${EMAIL_USERNAME:}
+    password: ${EMAIL_PASSWORD:}
     properties:
       mail:
         smtp:
@@ -60,6 +60,7 @@ app:
       payment-paid-notification-events: payment.paid.notification.v1
       payment-paid-events: payment.paid.v1
       order-auto-cancelled-notification-events: order.auto-cancelled.notification.v1
+      order-refunded-events: order.refunded.v1
     consumer:
       group-id: notification-service-group
       auto-offset-reset: earliest

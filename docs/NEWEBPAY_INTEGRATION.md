@@ -58,6 +58,11 @@ Refunds use NewebPay's credit-card Close API (`CloseType=2`). A full refund chan
 to `REFUNDED`; a partial refund changes it to `PARTIALLY_REFUNDED`. A transport or response
 verification failure is stored as `UNKNOWN` and must be reconciled before retrying.
 
+A successful full refund emits `payment.refunded.v1`. The order service changes the order to
+`REFUNDED`, threshold-service reverses its paid quantity, and notification-service sends a refund
+email. When a sell window closes below its paid threshold, the same refund flow is initiated with
+an idempotent `payment.refund.requested.v1` event.
+
 ## Existing database migration
 
 Run before deploying the updated payment service:
